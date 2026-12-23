@@ -8,6 +8,7 @@ import '../models/conversation.dart';
 import '../services/default_model_service.dart';
 import '../services/database_service.dart';
 import '../services/background_chat_manager.dart';
+import '../services/update_service.dart';
 import '../widgets/mcp_server_selection_dialog.dart';
 import '../widgets/premium_upsell.dart';
 import '../utils/date_formatter.dart';
@@ -33,6 +34,9 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateService.check(context);
+    });
     BackgroundChatManager.instance.addListener(_onBackgroundChatChanged);
   }
 

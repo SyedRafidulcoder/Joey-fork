@@ -3,7 +3,14 @@ name: Build APK
 on:
   push:
     branches: [master]
+    paths-ignore: ['apk/**']
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
 
 jobs:
   apk:
@@ -18,13 +25,26 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Create temporary signing key
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias ci -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=CI"
-          printf 'keyAlias=ci\nkeyPassword=android\nstorePassword=android\nstoreFile=%s\n' "$RUNNER_TEMP/ci.jks" > android/key.properties
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/joey.jks"
+          printf 'keyAlias=joey\nkeyPassword=%s\nstorePassword=%s\nstoreFile=%s\n' "$KEYSTORE_PASS" "$KEYSTORE_PASS" "$RUNNER_TEMP/joey.jks" > android/key.properties
       - run: flutter pub get
-      - run: flutter build apk --release --flavor pro
-      - uses: actions/upload-artifact@v4
-        with:
-          name: joey-apk
-          path: build/app/outputs/flutter-apk/app-pro-release.apk
+      - name: Build
+        run: |
+          N=$((1000 + GITHUB_RUN_NUMBER))
+          flutter build apk --release --flavor pro --build-number=$N --dart-define=APK_BUILD=$N
+          mkdir -p apk
+          cp build/app/outputs/flutter-apk/app-pro-release.apk apk/joey.apk
+          echo "{\"build\": $N}" > apk/version.json
+      - name: Commit APK to the repo
+        run: |
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -f apk/joey.apk apk/version.json
+          git commit -m "Update APK [skip ci]"
+          git pull --rebase origin master
+          git push origin HEAD:master
